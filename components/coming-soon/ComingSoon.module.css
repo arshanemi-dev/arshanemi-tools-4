@@ -116,6 +116,127 @@
 .dots span:nth-child(2) { animation-delay: .2s; }
 .dots span:nth-child(3) { animation-delay: .4s; }
 
+/* Gear button (ComingSoonUnlock.jsx) — top-right corner of the screen. */
+.gear {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid #8b5cf630;
+  border-radius: 50%;
+  color: #7d6a9e;
+  background: #ffffffcc;
+  cursor: pointer;
+  transition: color .2s, border-color .2s, transform .4s;
+}
+
+.gear:hover,
+.gear:focus-visible {
+  color: #8951da;
+  border-color: #8951da80;
+  transform: rotate(60deg);
+  outline: none;
+}
+
+.backdrop {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: #231c3866;
+  backdrop-filter: blur(4px);
+}
+
+.dialog {
+  width: 100%;
+  max-width: 360px;
+  padding: 24px;
+  border: 1px solid #ece6f7;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 24px 60px -20px #2a184d55;
+  text-align: left;
+}
+
+.dialogHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dialogHead h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.close {
+  border: 0;
+  padding: 2px;
+  color: #7d6a9e;
+  background: none;
+  cursor: pointer;
+}
+
+.close:hover { color: #231c38; }
+
+.dialogText {
+  margin: 6px 0 16px;
+  color: #6b6280;
+  font-size: .9rem;
+  line-height: 1.5;
+}
+
+.input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #ddd5ec;
+  border-radius: 10px;
+  color: #231c38;
+  background: #faf9ff;
+  font-size: .95rem;
+}
+
+.input:focus {
+  border-color: #8951da;
+  outline: none;
+}
+
+.error {
+  margin: 8px 0 0;
+  color: #dc2626;
+  font-size: .85rem;
+}
+
+.submit {
+  display: flex;
+  width: 100%;
+  margin-top: 16px;
+  padding: 10px 16px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 10px;
+  color: #ffffff;
+  background: #8951da;
+  font-size: .95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .2s;
+}
+
+.submit:hover { background: #7240c4; }
+.submit:disabled { opacity: .6; cursor: default; }
+
+.spin { animation: revolve 1s linear infinite; }
+
 @keyframes arrive {
   from { opacity: 0; transform: translateY(18px); }
   to { opacity: 1; transform: translateY(0); }

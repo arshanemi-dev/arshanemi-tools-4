@@ -1,11 +1,12 @@
 import './globals.css';
 import InlineScript from '@/components/ui/InlineScript';
-import { headers } from 'next/headers';
+import { headers, cookies } from 'next/headers';
 import { ThemeProvider } from '@/context/ThemeContext';
 import SplashScreen from '@/components/ui/SplashScreen';
 import SessionManager from '@/components/admin/SessionManager';
 import AuthGateProvider from '@/components/auth/AuthGateProvider';
 import { COMING_SOON } from '@/lib/comingSoon';
+import { isUnlockToken, UNLOCK_COOKIE } from '@/lib/comingSoonUnlock';
 import ComingSoon from '@/components/coming-soon/ComingSoon';
 
 const SITE_URL = 'https://tools.barmeto.com';
@@ -41,11 +42,15 @@ const THEME_INIT_SCRIPT = `(function(){var d=document.documentElement;try{var ra
 export default async function RootLayout({ children }) {
   const headersList = await headers()
   const pathname = headersList.get('x-pathname') || ''
+  // Coming Soon gate (lib/comingSoon.js), skipped for anyone who entered the
+  // Coming Soon password (lib/comingSoonUnlock.js — proxy.js checks the same).
+  const cookieStore = await cookies()
+  const comingSoon = COMING_SOON && !(await isUnlockToken(cookieStore.get(UNLOCK_COOKIE)?.value))
   // The Listing Tools shell manages its own fixed-viewport scroll region —
   // every other route needs normal document scrolling.
-  // …except while the Coming Soon gate is on (lib/comingSoon.js): every URL,
-  // /listing-tools included, is then the Coming Soon screen, which scrolls.
-  const isAdmin = !COMING_SOON && pathname.startsWith('/listing-tools')
+  // …except while the Coming Soon screen shows: every URL, /listing-tools
+  // included, is then the Coming Soon screen, which scrolls.
+  const isAdmin = !comingSoon && pathname.startsWith('/listing-tools')
 
   return (
     <html lang="en-IN" data-scroll-behavior="smooth" suppressHydrationWarning>
@@ -59,7 +64,7 @@ export default async function RootLayout({ children }) {
         <ThemeProvider>
           {/* The Coming Soon screen has no session and nothing to sign in to —
               it keeps the theme and drops the rest. */}
-          {COMING_SOON ? <ComingSoon /> : (
+          {comingSoon ? <ComingSoon /> : (
             <>
               <SplashScreen />
               <SessionManager />

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { jwtVerify } from 'jose'
 import { COMING_SOON, COMING_SOON_PATH } from '@/lib/comingSoon'
+import { isUnlockToken, UNLOCK_COOKIE } from '@/lib/comingSoonUnlock'
 
 const SECRET = new TextEncoder().encode(process.env.JWT_SECRET)
 const PUBLIC_PATHS = ['/api/auth/login']
@@ -49,9 +50,15 @@ export async function proxy(req) {
   // the Coming Soon screen in place, on whatever URL was asked for. /api/* is
   // left exactly as it was: the hub and the other tool apps call those routes
   // directly, and the screen itself reads /api/admin/theme.
+  // Anyone who entered the Coming Soon password (lib/comingSoonUnlock.js)
+  // skips the gate and goes through the normal checks below.
   if (COMING_SOON && !pathname.startsWith('/api/')) {
-    if (pathname === COMING_SOON_PATH) return NextResponse.next()
-    return NextResponse.rewrite(new URL(COMING_SOON_PATH, req.url))
+    const unlocked = await isUnlockToken(req.cookies.get(UNLOCK_COOKIE)?.value)
+    if (!unlocked) {
+      if (pathname === COMING_SOON_PATH) return NextResponse.next()
+      return NextResponse.rewrite(new URL(COMING_SOON_PATH, req.url))
+    }
+    if (pathname === COMING_SOON_PATH) return NextResponse.redirect(new URL('/', req.url))
   }
 
   // Hub signed out (lt_out=1 — see lib/tokenHandoff.js): drop this app's own
