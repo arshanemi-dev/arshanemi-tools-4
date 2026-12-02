@@ -1,17 +1,59 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Settings, X, Loader2 } from 'lucide-react';
+import { Settings, X, Loader2, LogIn } from 'lucide-react';
+import { isLoggedIn, getAccessToken, getRefreshToken, getStoredUser, refreshAccessToken } from '@/lib/tokenStore';
+import { redirectToLogin } from '@/lib/authGate';
 import styles from './ComingSoon.module.css';
 
-// Gear button in the corner of the Coming Soon screen. Click → password box →
-// right password → the page reloads into the real app (the server sets the
-// unlock cookie — lib/comingSoonUnlock.js). The password is only checked on
-// the server.
+// Gear button in the corner of the Coming Soon screen. The app opens only
+// for a logged-in account that also enters the password
+// (lib/comingSoonUnlock.js):
+//   logged out → the box asks to log in first (inside the hub: the hub's own
+//                sign-up / login pop-up; opened directly: this app's /login)
+//   logged in  → password box → right password → the page reloads into the
+//                real app.
+// The password is only checked on the server.
+
+const API = '/api/coming-soon/unlock';
+
+function postPassword(password, token) {
+  return fetch(API, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ password }),
+  });
+}
+
+// Reload this page carrying the session the way the hub hands it over
+// (lib/tokenHandoff.js strips it again at once), so proxy.js sees who is
+// logged in even if the session cookie didn't stick inside the iframe.
+function reloadLoggedIn() {
+  const url = new URL(window.location.href);
+  const accessToken = getAccessToken();
+  const refreshToken = getRefreshToken();
+  if (accessToken && refreshToken) {
+    url.searchParams.set('lt_at', accessToken);
+    url.searchParams.set('lt_rt', refreshToken);
+    const user = getStoredUser();
+    if (user) url.searchParams.set('lt_u', JSON.stringify(user));
+  }
+  window.location.replace(url.toString());
+}
+
 export default function ComingSoonUnlock() {
   const [open, setOpen] = useState(false);
+  const [needsLogin, setNeedsLogin] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  function openBox() {
+    setNeedsLogin(!isLoggedIn());
+    setOpen(true);
+  }
 
   function close() {
     setOpen(false);
@@ -37,19 +79,27 @@ export default function ComingSoonUnlock() {
     setBusy(true);
     setError('');
     try {
-      const res = await fetch('/api/coming-soon/unlock', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
-      });
+      let res = await postPassword(password, getAccessToken());
+      // Access token expired: refresh it once and try again.
+      if (res.status === 401 && getRefreshToken()) {
+        try {
+          res = await postPassword(password, await refreshAccessToken());
+        } catch {
+          // refresh failed — the session is gone; handled as logged out below
+        }
+      }
+      if (res.status === 401) {
+        setNeedsLogin(true);
+        setBusy(false);
+        return;
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || 'Could not check the password. Please try again.');
         setBusy(false);
         return;
       }
-      // Full reload so the server sees the new cookie and shows the app.
-      window.location.reload();
+      reloadLoggedIn();
     } catch {
       setError('Network error. Please try again.');
       setBusy(false);
@@ -61,7 +111,7 @@ export default function ComingSoonUnlock() {
       <button
         type="button"
         className={styles.gear}
-        onClick={() => setOpen(true)}
+        onClick={openBox}
         title="Open with password"
         aria-label="Open with password"
       >
@@ -88,26 +138,47 @@ export default function ComingSoonUnlock() {
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
-            <p className={styles.dialogText}>This tool is coming soon. Enter the password to use it now.</p>
 
-            <input
-              type="password"
-              autoFocus
-              autoComplete="off"
-              className={styles.input}
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                if (error) setError('');
-              }}
-              placeholder="Password"
-            />
-            {error && <p className={styles.error}>{error}</p>}
+            {needsLogin ? (
+              <>
+                <p className={styles.dialogText}>
+                  This tool is coming soon. Please log in first, then enter the password to use it.
+                </p>
+                <button
+                  type="button"
+                  className={styles.submit}
+                  onClick={() => {
+                    close();
+                    redirectToLogin();
+                  }}
+                >
+                  <LogIn size={16} aria-hidden="true" />
+                  Log in
+                </button>
+              </>
+            ) : (
+              <>
+                <p className={styles.dialogText}>This tool is coming soon. Enter the password to use it now.</p>
+                <input
+                  type="password"
+                  autoFocus
+                  autoComplete="off"
+                  className={styles.input}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (error) setError('');
+                  }}
+                  placeholder="Password"
+                />
+                {error && <p className={styles.error}>{error}</p>}
 
-            <button type="submit" className={styles.submit} disabled={!password || busy}>
-              {busy && <Loader2 size={16} className={styles.spin} aria-hidden="true" />}
-              {busy ? 'Checking…' : 'Open Tool'}
-            </button>
+                <button type="submit" className={styles.submit} disabled={!password || busy}>
+                  {busy && <Loader2 size={16} className={styles.spin} aria-hidden="true" />}
+                  {busy ? 'Checking…' : 'Open Tool'}
+                </button>
+              </>
+            )}
           </form>
         </div>
       )}

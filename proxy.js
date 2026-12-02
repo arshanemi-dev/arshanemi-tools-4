@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server'
 import { jwtVerify } from 'jose'
 import { COMING_SOON, COMING_SOON_PATH } from '@/lib/comingSoon'
-import { isUnlockToken, UNLOCK_COOKIE } from '@/lib/comingSoonUnlock'
+import { comingSoonAccess } from '@/lib/comingSoonUnlock'
+
+// Pages the Coming Soon gate leaves open, so a visitor can log in before
+// entering the Coming Soon password.
+const COMING_SOON_AUTH_PAGES = ['/login', '/forgot-password', '/reset-password']
 
 const SECRET = new TextEncoder().encode(process.env.JWT_SECRET)
 const PUBLIC_PATHS = ['/api/auth/login']
@@ -50,13 +54,34 @@ export async function proxy(req) {
   // the Coming Soon screen in place, on whatever URL was asked for. /api/* is
   // left exactly as it was: the hub and the other tool apps call those routes
   // directly, and the screen itself reads /api/admin/theme.
-  // Anyone who entered the Coming Soon password (lib/comingSoonUnlock.js)
-  // skips the gate and goes through the normal checks below.
-  if (COMING_SOON && !pathname.startsWith('/api/')) {
-    const unlocked = await isUnlockToken(req.cookies.get(UNLOCK_COOKIE)?.value)
-    if (!unlocked) {
-      if (pathname === COMING_SOON_PATH) return NextResponse.next()
-      return NextResponse.rewrite(new URL(COMING_SOON_PATH, req.url))
+  // The real app opens only for a logged-in account that also entered the
+  // Coming Soon password (lib/comingSoonUnlock.js) — both are needed. The
+  // sign-in pages stay reachable so a visitor opening this app directly can
+  // log in first.
+  if (COMING_SOON && !pathname.startsWith('/api/') && !COMING_SOON_AUTH_PAGES.includes(pathname)) {
+    const { open, session } = await comingSoonAccess(req)
+    if (!open) {
+      // Tells the root layout to show the Coming Soon screen without the app
+      // shell. Set here on the request, so a client can't fake its way past
+      // the gate (a faked header only ever hides the app).
+      const requestHeaders = new Headers(req.headers)
+      requestHeaders.set('x-coming-soon', '1')
+      const res = pathname === COMING_SOON_PATH
+        ? NextResponse.next({ request: { headers: requestHeaders } })
+        : NextResponse.rewrite(new URL(COMING_SOON_PATH, req.url), { request: { headers: requestHeaders } })
+      // Logged in through the hub's handoff (lt_at) but not unlocked yet:
+      // keep that session as a cookie (as the normal path below does), so the
+      // reload after the password still knows who is logged in.
+      if (session?.fromHandoff) {
+        res.cookies.set(authCookie(session.token))
+        if (session.payload.role === 'master_admin') res.cookies.set({ ...authCookie(session.token), name: ADMIN_COOKIE })
+      }
+      // Hub signed out: drop this app's session cookies too (same as below).
+      if (req.nextUrl.searchParams.has('lt_out')) {
+        res.cookies.set({ ...authCookie(''), maxAge: 0 })
+        res.cookies.set({ ...authCookie(''), name: ADMIN_COOKIE, maxAge: 0 })
+      }
+      return res
     }
     if (pathname === COMING_SOON_PATH) return NextResponse.redirect(new URL('/', req.url))
   }

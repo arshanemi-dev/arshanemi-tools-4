@@ -1,12 +1,11 @@
 import './globals.css';
 import InlineScript from '@/components/ui/InlineScript';
-import { headers, cookies } from 'next/headers';
+import { headers } from 'next/headers';
 import { ThemeProvider } from '@/context/ThemeContext';
 import SplashScreen from '@/components/ui/SplashScreen';
 import SessionManager from '@/components/admin/SessionManager';
 import AuthGateProvider from '@/components/auth/AuthGateProvider';
 import { COMING_SOON } from '@/lib/comingSoon';
-import { isUnlockToken, UNLOCK_COOKIE } from '@/lib/comingSoonUnlock';
 import ComingSoon from '@/components/coming-soon/ComingSoon';
 
 const SITE_URL = 'https://tools.barmeto.com';
@@ -42,10 +41,11 @@ const THEME_INIT_SCRIPT = `(function(){var d=document.documentElement;try{var ra
 export default async function RootLayout({ children }) {
   const headersList = await headers()
   const pathname = headersList.get('x-pathname') || ''
-  // Coming Soon gate (lib/comingSoon.js), skipped for anyone who entered the
-  // Coming Soon password (lib/comingSoonUnlock.js — proxy.js checks the same).
-  const cookieStore = await cookies()
-  const comingSoon = COMING_SOON && !(await isUnlockToken(cookieStore.get(UNLOCK_COOKIE)?.value))
+  // Coming Soon gate (lib/comingSoon.js). proxy.js decides — it opens the app
+  // only for a logged-in account that entered the Coming Soon password
+  // (lib/comingSoonUnlock.js) — and marks every request it keeps on the
+  // Coming Soon screen with this header.
+  const comingSoon = COMING_SOON && headersList.get('x-coming-soon') === '1'
   // The Listing Tools shell manages its own fixed-viewport scroll region —
   // every other route needs normal document scrolling.
   // …except while the Coming Soon screen shows: every URL, /listing-tools
